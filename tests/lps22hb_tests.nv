@@ -27,7 +27,7 @@
 use std.test
 use core.rt
 use embedded_hal.{ BoardI2c, BoardSpi, BoardGpio, I2cBus, SpiBus, GpioOut, AsyncEdge }
-use dev_bus.{ DeviceWiring, DevBytes }
+use dev_bus.{ DeviceWiring, DevBytes, RegPort }
 use dev_baro.{ Pascals, Barometer, BarometerAsync }
 use dev_thermo.{ TempMilliC, Thermometer, ThermometerAsync }
 use dev_id.{ DeviceId, Identifiable }
@@ -369,15 +369,16 @@ struct I2cDut
     w: DeviceWiring
     fam: Int
 
-impl Lps22Port for I2cDut
-    fn setup(self) -> Bool [hw]
-        lps22hb.i2c_setup(self.bus, self.pins, self.w)
-
+impl RegPort for I2cDut
     fn read_regs(self, reg: Int, n: Int, var dst: DevBytes) -> Bool [hw]
         lps22hb.i2c_read_into(self.bus, self.w, reg, n, var dst)
 
     fn write_reg(self, reg: Int, v: Int) -> Bool [hw]
         lps22hb.i2c_write(self.bus, self.w, reg, v)
+
+impl Lps22Port for I2cDut
+    fn setup(self) -> Bool [hw]
+        lps22hb.i2c_setup(self.bus, self.pins, self.w)
 
     fn irq_level(self) -> Int [hw]
         lps22hb.irq_level_of(self.pins, self.w)
@@ -391,15 +392,16 @@ struct SpiDut
     w: DeviceWiring
     fam: Int
 
-impl Lps22Port for SpiDut
-    fn setup(self) -> Bool [hw]
-        lps22hb.spi_setup(self.bus, self.pins, self.w)
-
+impl RegPort for SpiDut
     fn read_regs(self, reg: Int, n: Int, var dst: DevBytes) -> Bool [hw]
         lps22hb.spi_read_into(self.bus, self.pins, self.w, reg, n, var dst)
 
     fn write_reg(self, reg: Int, v: Int) -> Bool [hw]
         lps22hb.spi_write(self.bus, self.pins, self.w, reg, v)
+
+impl Lps22Port for SpiDut
+    fn setup(self) -> Bool [hw]
+        lps22hb.spi_setup(self.bus, self.pins, self.w)
 
     fn irq_level(self) -> Int [hw]
         lps22hb.irq_level_of(self.pins, self.w)
@@ -581,16 +583,16 @@ fn test_setup_makes_the_buses_and_the_pins_ready() [io]
 fn test_register_access_reads_writes_and_updates() [io]
     let d = up(1)
     let c = chip_of(d)
-    test.assert(lps22hb.reg_read(d, 0x0F) == Some(0xB1))
+    test.assert(d.read_reg(0x0F) == Some(0xB1))
     test.assert(lps22hb.reg_read(i2c(absent(1), 1), 0x0F) == None)
     // A write is read back; a register that holds another value is false.
-    test.assert(lps22hb.reg_write(d, 0x18, 0x5A))
+    test.assert(d.write_reg_verified(0x18, 0x5A))
     test.assert_eq(at(c.regs, 0x18), 0x5A)
     c.mute.insert(0x18, 1)
-    test.assert(not lps22hb.reg_write(d, 0x18, 0x11))
+    test.assert(not d.write_reg_verified(0x18, 0x11))
     c.mute.insert(0x18, 0)
     // The read back disagrees: the register ignores the write.
-    test.assert(not lps22hb.reg_write(d, 0x2A, 0x11))
+    test.assert(not d.write_reg_verified(0x2A, 0x11))
     // An update changes only the bits of the mask.
     c.regs.insert(0x19, 0xF0)
     test.assert(lps22hb.reg_update(d, 0x19, 0x0F, 0x05))
@@ -1562,3 +1564,12 @@ fn test_the_types_over_the_host_s_board_handles_answer_as_absent_hardware() [io]
     let _ = s2.baro_read()
     let _ = s2.temp_start()
     let _ = s2.temp_read()
+
+// ── The functions that the register methods replace ──────────────────
+
+@test
+fn test_the_deprecated_register_functions_answer_as_the_methods_do() [io]
+    let d = up(1)
+    let c = chip_of(d)
+    test.assert_eq(lps22hb.reg_read(d, 0x0F), d.read_reg(0x0F))
+    test.assert_eq(lps22hb.reg_write(d, 0x0F, 0x01), d.write_reg_verified(0x0F, 0x01))

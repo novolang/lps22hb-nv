@@ -169,7 +169,7 @@ The two buses use the same pins:
 
 | Module | What is in it |
 |---|---|
-| `lps22hb` | The types `Lps22` (I2C), `Lps22Spi` (SPI) and `Lps22Host`, `Lps22Sample`, the trait `Lps22Port`, the bus framing, the register access, the conversions, the settings, the one-shot conversion, the interrupt line, the reference pressure, the FIFO and the bring-up |
+| `lps22hb` | The types `Lps22` (I2C), `Lps22Spi` (SPI) and `Lps22Host`, `Lps22Sample`, the trait `Lps22Port` over devices-nv's `RegPort`, the bus framing, the register access, the conversions, the settings, the one-shot conversion, the interrupt line, the reference pressure, the FIFO and the bring-up |
 
 ## How to choose an entry point
 
@@ -211,7 +211,7 @@ value, for a register that does not hold what was written, and for a reset
 that does not end.
 
 A program that holds its own bus, or a test with a double of the part,
-implements `Lps22Port` over its bus and calls the module's functions, which
+implements devices-nv's `RegPort` (`read_regs` and `write_reg`; the register reads and read-modify-writes, `port.read_reg(reg)` and `port.update_reg_verified(reg, mask, bits)`, are its methods) and `Lps22Port` over its bus and calls the module's functions, which
 take the port: `lps22hb.sample_read(port)`, `lps22hb.start(port)`.  The
 framing of each bus is `i2c_read_into`, `i2c_write`, `spi_read_into` and
 `spi_write`, generic over `I2cBus` and `SpiBus`.  The conversions
